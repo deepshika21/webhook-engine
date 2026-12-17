@@ -25,4 +25,4 @@ jobs:
         run: ruff check app tests benchmarks
 
       - name: Run pytest
-        run: pytest -v
+        run: python -m pytest -v
