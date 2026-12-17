@@ -1,5 +1,7 @@
 # Webhook Delivery & Retry Engine
 
+[![CI](https://github.com/deepshika21/webhook-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/deepshika21/webhook-engine/actions/workflows/ci.yml)
+
 A reliable backend service for delivering signed webhooks—inspired by Stripe and Svix.
 
 ## What It Does (In Plain English)
@@ -54,15 +56,18 @@ pytest -v
 locust -f benchmarks/locustfile.py --host http://localhost:8000
 ```
 
-### Measured Local Baseline (`POST /events`, Docker Compose, 1 Uvicorn Worker)
+### Measured Local Benchmarks (`POST /events`, Docker Compose, 50 Concurrent Users)
 
-| Metric | Value |
-| --- | --- |
-| Total Requests | 754 |
-| Failure Rate | 0% (0 fails) |
-| Throughput | 50.2 RPS |
-| Median Latency | 770 ms |
-| p95 Latency | 1,300 ms |
-| p99 Latency | 1,600 ms |
-| Min / Max Latency | 23 ms / 1,870 ms |
+Adding `--workers 4` in `Dockerfile`, Redis pipeline batch enqueueing (`enqueue_many`), and removing the redundant post-commit `SELECT` yielded **3× higher throughput** and **66% lower p95 latency**:
+
+| Metric | Before (1 Worker) | After (4 Workers + Pipeline) | Change |
+| --- | --- | --- | --- |
+| Total Requests | 754 | 2,084 | — |
+| Failure Rate | 0% (0 fails) | 0% (0 fails) | 0% failures |
+| Throughput | 50.2 RPS | 150.8 RPS | **3.0× faster** |
+| Median Latency | 770 ms | 140 ms | **-81.8%** |
+| p95 Latency | 1,300 ms | 440 ms | **-66.2%** |
+| p99 Latency | 1,600 ms | 510 ms | **-68.1%** |
+| Average Latency | 753.37 ms | 181.37 ms | **-75.9%** |
+| Min / Max Latency | 23 ms / 1,870 ms | 28 ms / 657 ms | — |
 

@@ -2,6 +2,7 @@
 
 import time
 from collections import deque
+from collections.abc import Sequence
 from typing import Protocol
 
 import redis
@@ -12,6 +13,9 @@ class DeliveryQueue(Protocol):
 
     def enqueue(self, delivery_id: str) -> None:
         """Push a delivery ID for immediate processing."""
+
+    def enqueue_many(self, delivery_ids: Sequence[str]) -> None:
+        """Push multiple delivery IDs in one batch."""
 
     def schedule_retry(self, delivery_id: str, run_at_epoch: float) -> None:
         """Schedule a delivery ID to run at or after `run_at_epoch`."""
@@ -49,6 +53,13 @@ class RedisDeliveryQueue:
     def enqueue(self, delivery_id: str) -> None:
         self.client.rpush(self.queue_key, delivery_id)
 
+    def enqueue_many(self, delivery_ids: Sequence[str]) -> None:
+        if not delivery_ids:
+            return
+        with self.client.pipeline(transaction=False) as pipe:
+            pipe.rpush(self.queue_key, *delivery_ids)
+            pipe.execute()
+
     def schedule_retry(self, delivery_id: str, run_at_epoch: float) -> None:
         self.client.zadd(self.retry_zset_key, {delivery_id: run_at_epoch})
 
@@ -72,6 +83,9 @@ class InMemoryDeliveryQueue:
 
     def enqueue(self, delivery_id: str) -> None:
         self.ready.append(delivery_id)
+
+    def enqueue_many(self, delivery_ids: Sequence[str]) -> None:
+        self.ready.extend(delivery_ids)
 
     def schedule_retry(self, delivery_id: str, run_at_epoch: float) -> None:
         self.delayed.append((run_at_epoch, delivery_id))

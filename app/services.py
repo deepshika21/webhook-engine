@@ -64,12 +64,6 @@ def _endpoint_matches_event(endpoint: Endpoint, event_type: str) -> bool:
     return not endpoint.event_types or event_type in endpoint.event_types
 
 
-def _load_event_with_deliveries(db: Session, event_id: str) -> Event:
-    """Fetch an Event along with its Delivery rows."""
-    stmt = select(Event).options(joinedload(Event.deliveries)).where(Event.id == event_id)
-    return db.execute(stmt).unique().scalar_one()
-
-
 def publish_event(
     db: Session,
     queue: DeliveryQueue,
@@ -102,7 +96,7 @@ def publish_event(
 
     deliveries = [
         Delivery(
-            event_id=event.id,
+            event=event,
             endpoint_id=ep.id,
             status=DeliveryStatus.PENDING,
             max_attempts=max_attempts,
@@ -123,10 +117,8 @@ def publish_event(
                 return existing, True
         raise
 
-    for delivery in deliveries:
-        queue.enqueue(delivery.id)
-
-    return _load_event_with_deliveries(db, event.id), False
+    queue.enqueue_many([delivery.id for delivery in deliveries])
+    return event, False
 
 
 def compute_backoff_seconds(

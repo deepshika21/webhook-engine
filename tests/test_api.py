@@ -96,3 +96,19 @@ def test_dlq_listing_and_replay(client: TestClient, db_session: Session, queue: 
     assert replayed["status"] == DeliveryStatus.PENDING
     assert replayed["attempt_count"] == 0
     assert queue.pop() == delivery_id
+
+
+def test_publish_event_fans_out_to_multiple_matching_endpoints(
+    client: TestClient,
+    queue: InMemoryDeliveryQueue,
+):
+    client.post("/endpoints", json={"url": "https://example.com/a", "event_types": ["order.paid"]})
+    client.post("/endpoints", json={"url": "https://example.com/b", "event_types": []})
+
+    resp = client.post("/events", json={"event_type": "order.paid", "payload": {"id": 99}})
+    assert resp.status_code == 202
+    data = resp.json()
+    assert data["enqueued_deliveries"] == 2
+    assert len(data["deliveries"]) == 2
+    assert len(queue.ready) == 2
+
